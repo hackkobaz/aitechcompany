@@ -1,0 +1,37 @@
+# Allowlist: yalnızca web sitesi dağıtımı için gerekli dosyalar gönderilir.
+# Müşteri/lead verileri, faturalar, prospect demoları ve yerel ayarlar dışarıda kalır.
+*
+!.gitignore
+!vercel.json
+!SECURITY.md
+# CLAUDE.md ve PROJECT_STATUS.md iç iş notları içerir (konum, müşteri/lead adları): public repoya girmez
+
+!.claude/
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/web-page-workflow/
+!.claude/skills/web-page-workflow/**
+
+!demo_web/
+demo_web/*
+!demo_web/AI_TECH_COMPANY_V6.html
+
+!blog/
+!blog/posts.js
+!blog/editor.html
+
+!otomasyon_ornekleri/
+otomasyon_ornekleri/*
+!otomasyon_ornekleri/01-handwerk-anfrage.html
+!otomasyon_ornekleri/02-friseur-termin.html
+!otomasyon_ornekleri/03-restaurant-speisekarte.html
+
+# Yerel yedekler ve çıktılar
+_yedek_*/
+_screenshots/
+*.log
+.env
+.env.*
+*.key
+*.pem

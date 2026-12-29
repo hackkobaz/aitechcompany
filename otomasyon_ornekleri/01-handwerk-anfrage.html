@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Örnek 1 – Handwerk Anfrage Manager (Demo)</title>
+<style>
+:root{--bg:#080b14;--panel:#101727;--line:rgba(255,255,255,.1);--muted:#aab4c8;--text:#f4f7ff;--cyan:#68e1f5;--violet:#9b8cff;--bad:#ff8a8a;--ok:#8ff0b5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,Segoe UI,sans-serif}
+.wrap{width:min(1000px,calc(100% - 32px));margin:auto;padding:30px 0}
+h1{font-size:26px;margin:0 0 6px}h2{font-size:18px;margin:0 0 12px}
+.tag{color:var(--cyan);font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+.grid{display:grid;grid-template-columns:1.1fr .9fr;gap:18px;margin-top:20px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.card{background:linear-gradient(145deg,rgba(20,30,49,.95),rgba(12,17,29,.95));border:1px solid var(--line);border-radius:16px;padding:22px}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+input,select,textarea{width:100%;padding:11px;background:#080b14;color:var(--text);border:1px solid #46728b;border-radius:9px;font:inherit}
+textarea{min-height:90px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:560px){.row{grid-template-columns:1fr}}
+button{cursor:pointer;border:0;border-radius:10px;padding:11px 16px;font-weight:700;font:inherit;font-size:14px}
+.primary{background:linear-gradient(110deg,#5dd8ed,#8f83ff);color:#07101b;margin-top:16px}
+.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+.msg{margin-top:12px;font-size:14px;min-height:22px}
+.err{color:var(--bad)}.okc{color:var(--ok)}
+ul.list{list-style:none;padding:0;margin:0}
+ul.list li{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:13px}
+.pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);margin-left:6px}
+.pill.neu{color:var(--cyan)}.pill.bearb{color:var(--violet)}.pill.erl{color:var(--ok)}
+pre{white-space:pre-wrap;background:#080b14;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px;color:#dce7f8}
+.note{color:var(--muted);font-size:12px;margin-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="tag">Örnek otomasyon 1 · Demo</div>
+  <h1>Handwerk Anfrage Manager</h1>
+  <p style="color:var(--muted)">Anfrage erfassen → Pflichtangaben prüfen → Vorgangsnummer vergeben → Bestätigung und CRM-Zeile erzeugen. Alles läuft in diesem Browser (localStorage); es wird nichts versendet.</p>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Neue Anfrage</h2>
+      <form id="f" novalidate>
+        <div class="row">
+          <div><label for="name">Name *</label><input id="name" autocomplete="name"></div>
+          <div><label for="tel">Telefon</label><input id="tel" autocomplete="tel"></div>
+        </div>
+        <label for="mail">E-Mail *</label><input id="mail" type="email" autocomplete="email">
+        <div class="row">
+          <div><label for="cat">Gewerk *</label>
+            <select id="cat"><option value="">– bitte wählen –</option><option>Sanitär</option><option>Heizung</option><option>Elektro</option><option>Maler</option><option>Sonstiges</option></select></div>
+          <div><label for="urg">Dringlichkeit</label>
+            <select id="urg"><option>normal</option><option>diese Woche</option><option>Notfall</option></select></div>
+        </div>
+        <label for="desc">Beschreibung *</label><textarea id="desc" placeholder="z.B. Heizung wird nicht warm, Fehlercode E4"></textarea>
+        <label for="addr">Ort / PLZ</label><input id="addr">
+        <button class="primary" type="submit">Anfrage prüfen & speichern</button>
+        <div id="msg" class="msg" role="status"></div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Ergebnis & Ausgabe</h2>
+      <div id="out" style="color:var(--muted);font-size:14px">Noch keine Anfrage gespeichert.</div>
+      <div id="outBtns" hidden style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+        <button class="ghost" id="bMail">Bestätigungs-Mail öffnen</button>
+        <button class="ghost" id="bCsv">CRM-Zeile (CSV)</button>
+      </div>
+      <pre id="preview" hidden></pre>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:18px">
+    <h2>Eingegangene Anfragen <span class="pill neu" id="cnt">0</span></h2>
+    <ul class="list" id="list"></ul>
+    <button class="ghost" id="bReset" style="margin-top:6px">Alle Demo-Daten löschen</button>
+  </section>
+  <p class="note">Hinweis: Demo. Echte Anfragen brauchen Einwilligung (Art. 6 DSGVO), einen Auftragsverarbeitungsvertrag für das gewählte CRM und einen Datenschutzhinweis.</p>
+</div>
+
+<script>
+(function(){
+  var KEY='anfragen_demo_v1';
+  var CNT='anfragen_demo_counter';
+  var $=function(id){return document.getElementById(id)};
+  var last=null;
+
+  function load(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){return []}}
+  function save(a){localStorage.setItem(KEY,JSON.stringify(a))}
+  function nextId(){
+    var n=parseInt(localStorage.getItem(CNT)||'0',10)+1;
+    localStorage.setItem(CNT,String(n));
+    return 'HW-2026-'+String(n).padStart(4,'0');
+  }
+  function isMail(s){return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s)}
+  function isPhone(s){return !s||/^[+0-9()\/\-\s]{6,}$/.test(s)}
+  function dupKey(r){return (r.mail+'|'+r.cat+'|'+r.desc).toLowerCase().replace(/\s+/g,' ')}
+
+  function validate(r){
+    var miss=[];
+    if(!r.name)miss.push('Name');
+    if(!r.mail)miss.push('E-Mail');
+    if(!r.cat)miss.push('Gewerk');
+    if(!r.desc)miss.push('Beschreibung');
+    if(miss.length)return {ok:false,text:'Fehlende Angaben: '+miss.join(', ')};
+    if(!isMail(r.mail))return {ok:false,text:'E-Mail-Format ungültig.'};
+    if(!isPhone(r.tel))return {ok:false,text:'Telefonnummer ungültig.'};
+    var all=load();
+    var k=dupKey(r);
+    if(all.some(function(x){return x.key===k && (Date.now()-x.ts)<86400000}))
+      return {ok:false,text:'Mögliches Duplikat: gleiche E-Mail, Gewerk und Beschreibung innerhalb von 24 Stunden.'};
+    return {ok:true};
+  }
+
+  function confirmMail(r){
+    var subj='Ihre Anfrage '+r.id+' ist eingegangen';
+    var body='Guten Tag '+r.name+',\n\nvielen Dank für Ihre Anfrage (Vorgangsnummer '+r.id+').\n'+
+      'Gewerk: '+r.cat+'\nDringlichkeit: '+r.urg+'\n\nWir melden uns in Kürze bei Ihnen.\n\nMit freundlichen Grüßen\n[Ihr Firmenname]';
+    return 'mailto:'+encodeURIComponent(r.mail)+'?subject='+encodeURIComponent(subj)+'&body='+encodeURIComponent(body);
+  }
+  function csvLine(r){
+    function q(v){return '"'+String(v||'').replace(/"/g,'""')+'"'}
+    return [
+      q(r.id),q(new Date(r.ts).toISOString()),q(r.name),q(r.tel),q(r.mail),q(r.cat),q(r.urg),q(r.addr),q(r.desc),q(r.status)
+    ].join(';');
+  }
+  function renderList(){
+    var all=load();
+    $('cnt').textContent=all.length;
+    var ul=$('list');ul.innerHTML='';
+    all.slice().reverse().forEach(function(r){
+      var li=document.createElement('li');
+      var st=r.status;
+      li.innerHTML='<b>'+r.id+'</b> · '+escapeHtml(r.name)+' · '+escapeHtml(r.cat)+
+        ' <span class="pill '+(st==='neu'?'neu':st==='in Bearbeitung'?'bearb':'erl')+'">'+st+'</span>'+
+        ' <button class="ghost" data-id="'+r.id+'" style="float:right;padding:4px 10px;font-size:12px">Status weiter</button>';
+      ul.appendChild(li);
+    });
+  }
+  function escapeHtml(s){return String(s||'').replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+
+  $('f').addEventListener('submit',function(e){
+    e.preventDefault();
+    var r={
+      name:$('name').value.trim(), tel:$('tel').value.trim(), mail:$('mail').value.trim(),
+      cat:$('cat').value, urg:$('urg').value, addr:$('addr').value.trim(), desc:$('desc').value.trim()
+    };
+    var v=validate(r);
+    var msg=$('msg');
+    if(!v.ok){msg.className='msg err';msg.textContent='⚠ '+v.text;$('outBtns').hidden=true;return;}
+    r.id=nextId(); r.ts=Date.now(); r.key=dupKey(r); r.status='neu';
+    var all=load(); all.push(r); save(all);
+    last=r;
+    msg.className='msg okc';msg.textContent='✓ Gespeichert als '+r.id;
+    $('out').innerHTML='<b>'+r.id+'</b> angelegt. Status: neu.';
+    $('outBtns').hidden=false;
+    var pv=$('preview');pv.hidden=false;
+    pv.textContent='Interne Zusammenfassung\n'+'Vorgang: '+r.id+'\nKunde: '+r.name+' ('+(r.tel||'kein Telefon')+')\nGewerk: '+r.cat+' · '+r.urg+'\nOrt: '+(r.addr||'–')+'\n\n'+r.desc;
+    renderList();
+    $('f').reset();
+  });
+  $('bMail').addEventListener('click',function(){ if(last) window.location.href=confirmMail(last); });
+  $('bCsv').addEventListener('click',function(){
+    if(!last)return;
+    var head='id;zeit;name;telefon;email;gewerk;dringlichkeit;ort;beschreibung;status';
+    var blob=new Blob(['\ufeff'+head+'\n'+csvLine(last)+'\n'],{type:'text/csv;charset=utf-8'});
+    var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=last.id+'.csv';a.click();
+  });
+  $('list').addEventListener('click',function(e){
+    var id=e.target.getAttribute('data-id'); if(!id)return;
+    var all=load();
+    all.forEach(function(r){
+      if(r.id!==id)return;
+      r.status = r.status==='neu' ? 'in Bearbeitung' : r.status==='in Bearbeitung' ? 'erledigt' : 'neu';
+    });
+    save(all); renderList();
+  });
+  $('bReset').addEventListener('click',function(){
+    if(!confirm('Alle Demo-Anfragen in diesem Browser löschen?'))return;
+    localStorage.removeItem(KEY); localStorage.removeItem(CNT); last=null;
+    $('outBtns').hidden=true; $('preview').hidden=true; $('out').textContent='Noch keine Anfrage gespeichert.';
+    renderList();
+  });
+  renderList();
+})();
+</script>
+</body>
+</html>

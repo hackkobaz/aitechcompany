@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Örnek 2 – Online-Terminbuchung & Erinnerung (Demo)</title>
+<style>
+:root{--bg:#080b14;--line:rgba(255,255,255,.1);--muted:#aab4c8;--text:#f4f7ff;--cyan:#68e1f5;--violet:#9b8cff;--bad:#ff8a8a;--ok:#8ff0b5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,Segoe UI,sans-serif}
+.wrap{width:min(1000px,calc(100% - 32px));margin:auto;padding:30px 0}
+h1{font-size:26px;margin:0 0 6px}h2{font-size:18px;margin:0 0 12px}
+.tag{color:var(--cyan);font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:20px}@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.card{background:linear-gradient(145deg,rgba(20,30,49,.95),rgba(12,17,29,.95));border:1px solid var(--line);border-radius:16px;padding:22px}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+input,select{width:100%;padding:11px;background:#080b14;color:var(--text);border:1px solid #46728b;border-radius:9px;font:inherit}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-top:8px}
+.slot{padding:10px;border:1px solid #46728b;border-radius:9px;background:#101b2c;color:var(--text);font:inherit;cursor:pointer}
+.slot[disabled]{opacity:.35;text-decoration:line-through;cursor:not-allowed}
+.slot.sel{background:linear-gradient(110deg,#5dd8ed,#8f83ff);color:#07101b;border:0;font-weight:700}
+button.p{cursor:pointer;border:0;border-radius:10px;padding:11px 16px;font-weight:700;font:inherit;font-size:14px;background:linear-gradient(110deg,#5dd8ed,#8f83ff);color:#07101b;margin-top:14px}
+button.g{cursor:pointer;border-radius:10px;padding:10px 14px;font:inherit;font-size:13px;background:transparent;color:var(--text);border:1px solid var(--line);margin:4px 4px 0 0}
+.msg{margin-top:12px;font-size:14px;min-height:22px}.err{color:var(--bad)}.okc{color:var(--ok)}
+pre{white-space:pre-wrap;background:#080b14;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:8px;border-bottom:1px solid var(--line);text-align:left}
+.note{color:var(--muted);font-size:12px;margin-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="tag">Örnek otomasyon 2 · Demo</div>
+  <h1>Online-Terminbuchung mit Erinnerung</h1>
+  <p style="color:var(--muted)">Kunde wählt Leistung, Datum und Uhrzeit → Doppelbuchungen werden verhindert → Kalenderdatei (.ics) und 24-Stunden-Erinnerung werden erzeugt. Alles lokal im Browser; es wird keine SMS und keine E-Mail versendet.</p>
+
+  <div class="grid">
+    <section class="card">
+      <h2>1 · Termin wählen</h2>
+      <label for="svc">Leistung</label>
+      <select id="svc">
+        <option value="30" data-p="25">Herrenschnitt · 30 Min · 25 €</option>
+        <option value="45" data-p="38">Damenschnitt · 45 Min · 38 €</option>
+        <option value="60" data-p="55">Färben & Schnitt · 60 Min · 55 €</option>
+      </select>
+      <label for="day">Datum</label>
+      <input id="day" type="date">
+      <label>Freie Uhrzeiten</label>
+      <div class="slots" id="slots"></div>
+      <div id="sMsg" class="msg" role="status"></div>
+    </section>
+
+    <section class="card">
+      <h2>2 · Daten & Bestätigung</h2>
+      <form id="f" novalidate>
+        <label for="name">Name *</label><input id="name" autocomplete="name">
+        <label for="tel">Mobilnummer * (für Erinnerung)</label><input id="tel" autocomplete="tel" placeholder="+49 …">
+        <label for="mail">E-Mail (optional)</label><input id="mail" type="email" autocomplete="email">
+        <button class="p" type="submit">Termin verbindlich buchen</button>
+        <div id="fMsg" class="msg" role="status"></div>
+      </form>
+      <div id="after" hidden>
+        <button class="g" id="bIcs">Kalenderdatei (.ics)</button>
+        <button class="g" id="bRem">Erinnerungstext (24 h vorher) zeigen</button>
+        <pre id="rem" hidden></pre>
+      </div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:18px">
+    <h2>Gebuchte Termine (Demo-Übersicht)</h2>
+    <table><thead><tr><th>Datum</th><th>Uhrzeit</th><th>Leistung</th><th>Name</th><th>Status</th><th></th></tr></thead><tbody id="tb"></tbody></table>
+    <button class="g" id="bReset" style="margin-top:12px">Demo-Termine löschen</button>
+  </section>
+  <p class="note">Hinweis: Demo. Für echte Erinnerungen per SMS/WhatsApp braucht es Einwilligung; reine Terminbestätigungen sind üblicherweise zulässig, Werbung nicht. Adressdaten nur zur Terminverwaltung nutzen.</p>
+</div>
+
+<script>
+(function(){
+  var KEY='termine_demo_v1';
+  var $=function(id){return document.getElementById(id)};
+  var OPEN_FROM=9, OPEN_TO=18, STEP=30; // 09:00–18:00, Schritt 30 Min
+  var last=null;
+
+  function load(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){return []}}
+  function save(a){localStorage.setItem(KEY,JSON.stringify(a))}
+  function pad(n){return String(n).padStart(2,'0')}
+
+  // Standardtag für Datum-Feld: heute, mindestens morgen
+  var d=new Date(); d.setDate(d.getDate()+1);
+  $('day').value=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+  $('day').min=$('day').value;
+
+  function slotTimes(){
+    var t=[];
+    for(var h=OPEN_FROM;h<OPEN_TO;h++){ for(var m=0;m<60;m+=STEP){ t.push(pad(h)+':'+pad(m)); } }
+    return t;
+  }
+  var selected=null;
+  function renderSlots(){
+    var day=$('day').value, dur=parseInt($('svc').value,10);
+    var booked=load().filter(function(b){return b.day===day && b.status!=='storniert'});
+    var box=$('slots'); box.innerHTML=''; selected=null;
+    slotTimes().forEach(function(t){
+      var start=toMin(t), end=start+dur;
+      var clash=booked.some(function(b){ var bs=toMin(b.time), be=bs+b.dur; return start<be && bs<end; });
+      var past=false;
+      var now=new Date();
+      var isToday=day===now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+      if(isToday && start<=now.getHours()*60+now.getMinutes()) past=true;
+      var fits = end <= OPEN_TO*60;
+      var b=document.createElement('button');
+      b.type='button'; b.className='slot'; b.textContent=t;
+      if(clash||past||!fits){ b.disabled=true; }
+      b.addEventListener('click',function(){
+        document.querySelectorAll('.slot.sel').forEach(function(x){x.classList.remove('sel')});
+        b.classList.add('sel'); selected=t;
+        $('sMsg').className='msg'; $('sMsg').textContent='Gewählt: '+t+' Uhr';
+      });
+      box.appendChild(b);
+    });
+  }
+  function toMin(t){var p=t.split(':');return parseInt(p[0],10)*60+parseInt(p[1],10)}
+  function fmtDay(s){var p=s.split('-');return p[2]+'.'+p[1]+'.'+p[0]}
+
+  $('svc').addEventListener('change',renderSlots);
+  $('day').addEventListener('change',renderSlots);
+
+  $('f').addEventListener('submit',function(e){
+    e.preventDefault();
+    var m=$('fMsg');
+    var name=$('name').value.trim(), tel=$('tel').value.trim(), mail=$('mail').value.trim();
+    if(!selected){m.className='msg err';m.textContent='⚠ Bitte zuerst eine Uhrzeit wählen.';return;}
+    if(!name||!tel){m.className='msg err';m.textContent='⚠ Name und Mobilnummer sind Pflicht.';return;}
+    if(!/^\+?[0-9()\/\-\s]{6,}$/.test(tel)){m.className='msg err';m.textContent='⚠ Telefonnummer ungültig.';return;}
+    if(mail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)){m.className='msg err';m.textContent='⚠ E-Mail ungültig.';return;}
+    var sel=$('svc').selectedOptions[0];
+    var rec={id:'T-'+Date.now().toString(36).toUpperCase(), day:$('day').value, time:selected,
+      dur:parseInt($('svc').value,10), svc:sel.textContent.split('·')[0].trim(), price:sel.dataset.p,
+      name:name, tel:tel, mail:mail, status:'bestätigt'};
+    var all=load(); all.push(rec); save(all);
+    last=rec;
+    m.className='msg okc'; m.textContent='✓ Termin gebucht: '+fmtDay(rec.day)+' um '+rec.time+' Uhr';
+    $('after').hidden=false; $('rem').hidden=true;
+    $('f').reset(); selected=null;
+    renderSlots(); renderTable();
+  });
+
+  function ics(r){
+    var p=r.day.split('-'), t=r.time.split(':');
+    var start=p[0]+p[1]+p[2]+'T'+t[0]+t[1]+'00';
+    var endMin=toMin(r.time)+r.dur, eh=pad(Math.floor(endMin/60)), em=pad(endMin%60);
+    var end=p[0]+p[1]+p[2]+'T'+eh+em+'00';
+    return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Demo//Termin//DE','BEGIN:VEVENT',
+      'UID:'+r.id+'@demo.local','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').split('.')[0]+'Z',
+      'DTSTART;TZID=Europe/Berlin:'+start,'DTEND;TZID=Europe/Berlin:'+end,
+      'SUMMARY:'+r.svc+' – Demo-Salon','DESCRIPTION:Termin für '+r.name,'END:VEVENT','END:VCALENDAR'].join('\r\n');
+  }
+  function reminderText(r){
+    return 'Hallo '+r.name+',\n\nerinnerung an Ihren Termin morgen um '+r.time+' Uhr ('+r.svc+').\n'+
+      'Bitte sagen Sie uns rechtzeitig ab, wenn Sie nicht kommen können.\n\nBis bald!\n[Ihr Salonname]';
+  }
+  $('bIcs').addEventListener('click',function(){
+    if(!last)return;
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([ics(last)],{type:'text/calendar;charset=utf-8'}));
+    a.download=last.id+'.ics'; a.click();
+  });
+  $('bRem').addEventListener('click',function(){
+    if(!last)return;
+    var pv=$('rem'); pv.hidden=false; pv.textContent=reminderText(last);
+  });
+
+  function renderTable(){
+    var tb=$('tb'); tb.innerHTML='';
+    var all=load().slice().sort(function(a,b){return (a.day+a.time)<(b.day+b.time)?-1:1});
+    if(!all.length){tb.innerHTML='<tr><td colspan="6" style="color:var(--muted)">Noch keine Termine.</td></tr>';return;}
+    all.forEach(function(r){
+      var tr=document.createElement('tr');
+      tr.innerHTML='<td>'+fmtDay(r.day)+'</td><td>'+r.time+'</td><td>'+r.svc+'</td><td>'+esc(r.name)+'</td><td>'+r.status+'</td>'+
+        '<td><button class="g" data-id="'+r.id+'">'+(r.status==='storniert'?'wieder öffnen':'stornieren')+'</button></td>';
+      tb.appendChild(tr);
+    });
+  }
+  function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  $('tb').addEventListener('click',function(e){
+    var id=e.target.getAttribute('data-id'); if(!id)return;
+    var all=load();
+    all.forEach(function(r){ if(r.id===id) r.status = r.status==='storniert' ? 'bestätigt' : 'storniert'; });
+    save(all); renderSlots(); renderTable();
+  });
+  $('bReset').addEventListener('click',function(){
+    if(!confirm('Alle Demo-Termine in diesem Browser löschen?'))return;
+    localStorage.removeItem(KEY); last=null; $('after').hidden=true; renderSlots(); renderTable();
+  });
+
+  renderSlots(); renderTable();
+})();
+</script>
+</body>
+</html>

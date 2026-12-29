@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Örnek 3 – Restaurant: Speisekarte, Reservierung, Bewertungsantwort (Demo)</title>
+<style>
+:root{--bg:#080b14;--line:rgba(255,255,255,.1);--muted:#aab4c8;--text:#f4f7ff;--cyan:#68e1f5;--violet:#9b8cff;--bad:#ff8a8a;--ok:#8ff0b5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,Segoe UI,sans-serif}
+.wrap{width:min(1040px,calc(100% - 32px));margin:auto;padding:30px 0}
+h1{font-size:26px;margin:0 0 6px}h2{font-size:18px;margin:0 0 12px}
+.tag{color:var(--cyan);font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+.grid{display:grid;grid-template-columns:1.2fr .8fr;gap:18px;margin-top:20px}@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.card{background:linear-gradient(145deg,rgba(20,30,49,.95),rgba(12,17,29,.95));border:1px solid var(--line);border-radius:16px;padding:22px}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+input,select,textarea{width:100%;padding:11px;background:#080b14;color:var(--text);border:1px solid #46728b;border-radius:9px;font:inherit}
+textarea{min-height:110px;resize:vertical}
+.dish{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.dish small{color:var(--muted)}.price{color:var(--cyan);white-space:nowrap;font-weight:700}
+.badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);margin-left:5px;color:var(--muted)}
+.badge.warn{color:#ffd28a;border-color:#7a5f2a}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}
+.chip{padding:6px 11px;border-radius:99px;border:1px solid #46728b;background:#101b2c;color:var(--text);font:inherit;font-size:13px;cursor:pointer}
+.chip[aria-pressed="true"]{background:linear-gradient(110deg,#5dd8ed,#8f83ff);color:#07101b;border:0;font-weight:700}
+button.p{cursor:pointer;border:0;border-radius:10px;padding:11px 16px;font-weight:700;font:inherit;font-size:14px;background:linear-gradient(110deg,#5dd8ed,#8f83ff);color:#07101b;margin-top:12px}
+button.g{cursor:pointer;border-radius:10px;padding:10px 14px;font:inherit;font-size:13px;background:transparent;color:var(--text);border:1px solid var(--line);margin:8px 6px 0 0}
+.msg{margin-top:10px;font-size:14px;min-height:22px}.err{color:var(--bad)}.okc{color:var(--ok)}
+.stars{display:flex;gap:6px;margin:6px 0}.stars button{background:none;border:0;color:#46536b;font-size:24px;cursor:pointer;padding:0}.stars button.on{color:#ffd28a}
+pre{white-space:pre-wrap;background:#080b14;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px;margin:10px 0 0}
+.note{color:var(--muted);font-size:12px;margin-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="tag">Örnek otomasyon 3 · Demo</div>
+  <h1>Restaurant: Speisekarte · Reservierung · Bewertungsantwort</h1>
+  <p style="color:var(--muted)">Die Speisekarte kommt aus einer Datendatei (in der Praxis: Google Sheet). Gäste filtern nach Allergenen. Reservierungen werden gegen Tageskapazität geprüft. Bewertungsantworten entstehen als Entwurf und werden erst nach Freigabe übernommen.</p>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Speisekarte</h2>
+      <label>Allergene ausschließen</label>
+      <div class="chips" id="allergenChips"></div>
+      <div id="menu"></div>
+      <p class="note">Allergenangaben sind vom Betreiber zu prüfen und zu pflegen (LMIV). Diese Demo ersetzt keine Prüfung.</p>
+    </section>
+
+    <div>
+      <section class="card">
+        <h2>Tisch reservieren</h2>
+        <form id="rf" novalidate>
+          <label for="rDate">Datum</label><input id="rDate" type="date">
+          <label for="rTime">Uhrzeit</label>
+          <select id="rTime"></select>
+          <label for="rPers">Personen</label>
+          <select id="rPers"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
+          <label for="rName">Name *</label><input id="rName" autocomplete="name">
+          <label for="rTel">Telefon *</label><input id="rTel" autocomplete="tel">
+          <button class="p" type="submit">Reservieren</button>
+          <div id="rMsg" class="msg" role="status"></div>
+        </form>
+      </section>
+
+      <section class="card" style="margin-top:18px">
+        <h2>Bewertungsantwort (Entwurf)</h2>
+        <label>Sterne</label>
+        <div class="stars" id="stars" role="group" aria-label="Sterne">
+          <button type="button" data-s="1" aria-label="1 Stern">★</button><button type="button" data-s="2" aria-label="2 Sterne">★</button><button type="button" data-s="3" aria-label="3 Sterne">★</button><button type="button" data-s="4" aria-label="4 Sterne">★</button><button type="button" data-s="5" aria-label="5 Sterne">★</button>
+        </div>
+        <label for="rev">Bewertungstext (wird nur lokal verarbeitet)</label>
+        <textarea id="rev" placeholder="Bewertung hier einfügen …"></textarea>
+        <button class="p" id="bDraft" type="button">Antwortentwurf erstellen</button>
+        <pre id="draft" hidden></pre>
+        <div id="dMsg" class="msg" role="status"></div>
+        <button class="g" id="bApprove" hidden>Freigeben (kopieren)</button>
+        <button class="g" id="bReject" hidden>Verwerfen</button>
+      </section>
+    </div>
+  </div>
+
+  <section class="card" style="margin-top:18px">
+    <h2>Reservierungen (Demo)</h2>
+    <div id="resList" style="font-size:14px;color:var(--muted)">Noch keine.</div>
+    <button class="g" id="bResetR">Demo-Reservierungen löschen</button>
+  </section>
+  <p class="note">Hinweis: Demo. Antworten auf Bewertungen dürfen keine erfundenen Tatsachen enthalten und nicht auf Gäste persönlich eingehen. Bewertungen nicht kaufen oder mit Vorteilen verknüpfen.</p>
+</div>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var RKEY='gastro_resv_demo_v1';
+  var CAP_PER_SLOT=12; // Plätze je Zeitfenster
+  var MENU=[
+    {cat:'Vorspeisen',name:'Bruschetta mit Tomate',desc:'Knoblauch, Basilikum',price:6.5,allergene:['gluten']},
+    {cat:'Vorspeisen',name:'Gebackener Halloumi',desc:'Honig-Thymian',price:7.9,allergene:['milch']},
+    {cat:'Hauptgerichte',name:'Pasta Pesto',desc:'mit Pinienkernen',price:13.5,allergene:['gluten','milch','nuesse']},
+    {cat:'Hauptgerichte',name:'Gegrilltes Hähnchen',desc:'Kräuter, Reis, Salat',price:14.9,allergene:[]},
+    {cat:'Hauptgerichte',name:'Vegane Linsenbowl',desc:'Gemüse, Quinoa',price:12.5,allergene:['sellerie']},
+    {cat:'Desserts',name:'Tiramisu',desc:'klassisch',price:6.0,allergene:['gluten','milch','ei']},
+    {cat:'Getränke',name:'Hausmakiato',desc:'0,1 l',price:2.9,allergene:['milch']}
+  ];
+  var ALLERGENE={gluten:'Gluten',milch:'Milch',ei:'Ei',nuesse:'Nüsse',sellerie:'Sellerie'};
+  var excluded={};
+
+  // Chips
+  Object.keys(ALLERGENE).forEach(function(k){
+    var b=document.createElement('button'); b.type='button'; b.className='chip'; b.textContent=ALLERGENE[k];
+    b.setAttribute('aria-pressed','false'); b.dataset.k=k;
+    b.addEventListener('click',function(){
+      excluded[k]=!excluded[k]; b.setAttribute('aria-pressed',String(!!excluded[k])); renderMenu();
+    });
+    $('allergenChips').appendChild(b);
+  });
+
+  function renderMenu(){
+    var box=$('menu'); box.innerHTML=''; var cat='';
+    MENU.forEach(function(d){
+      var hit=d.allergene.some(function(a){return excluded[a]});
+      if(hit) return;
+      if(d.cat!==cat){cat=d.cat; var h=document.createElement('h3'); h.textContent=cat; h.style.margin='18px 0 2px'; h.style.fontSize='15px'; h.style.color='#68e1f5'; box.appendChild(h);}
+      var row=document.createElement('div'); row.className='dish';
+      row.innerHTML='<div><b>'+d.name+'</b> <small>'+d.desc+'</small>'+
+        (d.allergene.length?'<span class="badge warn">'+d.allergene.map(function(a){return ALLERGENE[a]}).join(', ')+'</span>':'')+
+        '</div><div class="price">'+d.price.toFixed(2).replace('.',',')+' €</div>';
+      box.appendChild(row);
+    });
+    if(!box.children.length) box.innerHTML='<p style="color:var(--muted)">Mit diesem Filter ist nichts verfügbar.</p>';
+  }
+
+  // Reservierungs-Zeitfenster 17:00–22:00
+  var times=[]; for(var h=17;h<=21;h++){ times.push(String(h).padStart(2,'0')+':00'); times.push(String(h).padStart(2,'0')+':30'); }
+  times.forEach(function(t){var o=document.createElement('option');o.textContent=t;$('rTime').appendChild(o)});
+  var today=new Date(); today.setDate(today.getDate()+0);
+  $('rDate').value=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
+  $('rDate').min=$('rDate').value;
+
+  function loadR(){try{return JSON.parse(localStorage.getItem(RKEY)||'[]')}catch(e){return []}}
+  function saveR(a){localStorage.setItem(RKEY,JSON.stringify(a))}
+  function seatsUsed(day,time){return loadR().filter(function(r){return r.day===day&&r.time===time}).reduce(function(s,r){return s+r.pers},0)}
+  function renderR(){
+    var all=loadR(); var el=$('resList');
+    if(!all.length){el.textContent='Noch keine.';return;}
+    el.innerHTML=all.slice().sort(function(a,b){return (a.day+a.time)<(b.day+b.time)?-1:1}).map(function(r){
+      return '<div style="padding:6px 0;border-bottom:1px solid rgba(255,255,255,.1)">'+r.day.split('-').reverse().join('.')+' · '+r.time+' · '+r.pers+' Pers. · '+esc(r.name)+' · '+esc(r.tel)+'</div>';
+    }).join('');
+  }
+  function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+
+  $('rf').addEventListener('submit',function(e){
+    e.preventDefault();
+    var m=$('rMsg'), day=$('rDate').value, time=$('rTime').value, pers=parseInt($('rPers').value,10);
+    var name=$('rName').value.trim(), tel=$('rTel').value.trim();
+    if(!day||!name||!tel){m.className='msg err';m.textContent='⚠ Datum, Name und Telefon sind Pflicht.';return;}
+    if(!/^\+?[0-9()\/\-\s]{6,}$/.test(tel)){m.className='msg err';m.textContent='⚠ Telefonnummer ungültig.';return;}
+    if(seatsUsed(day,time)+pers>CAP_PER_SLOT){
+      m.className='msg err';
+      m.textContent='⚠ Um '+time+' Uhr sind nicht genug Plätze frei (noch '+(CAP_PER_SLOT-seatsUsed(day,time))+'). Bitte andere Zeit wählen.';
+      return;
+    }
+    var all=loadR(); all.push({day:day,time:time,pers:pers,name:name,tel:tel}); saveR(all);
+    m.className='msg okc'; m.textContent='✓ Reserviert: '+day.split('-').reverse().join('.')+' um '+time+' Uhr für '+pers+' Personen.';
+    $('rName').value=''; $('rTel').value=''; renderR();
+  });
+  $('bResetR').addEventListener('click',function(){ if(confirm('Alle Demo-Reservierungen löschen?')){localStorage.removeItem(RKEY);renderR();} });
+
+  // Bewertungs-Entwurf
+  var stars=0;
+  document.querySelectorAll('#stars button').forEach(function(b){
+    b.addEventListener('click',function(){
+      stars=parseInt(b.dataset.s,10);
+      document.querySelectorAll('#stars button').forEach(function(x){ x.classList.toggle('on', parseInt(x.dataset.s,10)<=stars); });
+    });
+  });
+  var pending=null;
+  function hasDetail(t){
+    return /(essen|speise|gericht|bedienung|service|ambiente|preis|sauber|wartezeit|getränk|pizza|pasta|kellner)/i.test(t);
+  }
+  $('bDraft').addEventListener('click',function(){
+    var t=$('rev').value.trim(), m=$('dMsg');
+    if(!stars){m.className='msg err';m.textContent='⚠ Bitte Sternezahl wählen.';return;}
+    if(!t){m.className='msg err';m.textContent='⚠ Bitte Bewertungstext einfügen.';return;}
+    var opener = stars>=4 ? 'Vielen Dank für Ihre freundlichen Worte!' :
+                 stars===3 ? 'Vielen Dank für Ihr ehrliches Feedback.' :
+                 'Vielen Dank, dass Sie uns Ihre Eindrücke mitgeteilt haben, und es tut uns leid, dass Ihr Besuch nicht Ihren Erwartungen entsprach.';
+    var detail = hasDetail(t) ? ' Wir nehmen Ihre Hinweise zu den genannten Punkten ernst und besprechen sie im Team.' :
+                 ' Wir nehmen Ihre Rückmeldung ernst und werden sie im Team besprechen.';
+    var close = stars<=2 ? ' Wenn Sie möchten, sprechen Sie uns gern direkt an, damit wir das klären können.' : ' Wir freuen uns, Sie wieder bei uns begrüßen zu dürfen.';
+    pending = opener+detail+close+'\n\n[Ihr Restaurantname]';
+    var pv=$('draft'); pv.hidden=false; pv.textContent=pending;
+    $('bApprove').hidden=false; $('bReject').hidden=false;
+    m.className='msg'; m.textContent='Entwurf erstellt. Nur nach Prüfung durch den Inhaber freigeben.';
+  });
+  $('bApprove').addEventListener('click',function(){
+    if(!pending)return;
+    navigator.clipboard ? navigator.clipboard.writeText(pending).then(function(){$('dMsg').className='msg okc';$('dMsg').textContent='✓ Kopiert. Bitte jetzt manuell im Google-Profil einfügen.';}) : null;
+  });
+  $('bReject').addEventListener('click',function(){
+    pending=null; $('draft').hidden=true; $('bApprove').hidden=true; $('bReject').hidden=true;
+    $('dMsg').className='msg'; $('dMsg').textContent='Entwurf verworfen.';
+  });
+
+  renderMenu(); renderR();
+})();
+</script>
+</body>
+</html>

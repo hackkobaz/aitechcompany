@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Blog-Editor (nur intern)</title>
+<style>
+:root{--bg:#080b14;--panel:#101727;--line:rgba(255,255,255,.12);--muted:#aab4c8;--text:#f4f7ff;--cyan:#68e1f5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,Segoe UI,sans-serif}
+.wrap{width:min(1100px,calc(100% - 32px));margin:auto;padding:28px 0}
+h1{font-size:24px;margin:0 0 6px}.muted{color:var(--muted);font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}@media(max-width:850px){.grid{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
+input,textarea{width:100%;padding:10px;background:#080b14;color:var(--text);border:1px solid #46728b;border-radius:9px;font:inherit}
+textarea{min-height:260px;resize:vertical;font-family:Consolas,monospace;font-size:14px}
+button{cursor:pointer;border:0;border-radius:9px;padding:10px 14px;font:inherit;font-weight:700;background:linear-gradient(110deg,#5dd8ed,#8f83ff);color:#07101b;margin-top:12px;margin-right:6px}
+button.g{background:transparent;color:var(--text);border:1px solid var(--line)}
+pre{white-space:pre-wrap;background:#080b14;border:1px solid var(--line);border-radius:9px;padding:12px;font-size:12px;max-height:280px;overflow:auto}
+.prev{font-size:15px;color:#dce7f8}.prev h2{font-size:20px}.prev h3{font-size:17px}
+.prev a{color:var(--cyan)}
+.msg{margin-top:10px;min-height:20px;color:#8ff0b5;font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Blog-Editor</h1>
+  <p class="muted">Nur für Sie am Computer. Schreiben Sie einen Beitrag, klicken Sie auf „Eintrag erzeugen“ und kopieren Sie den Code in <code>blog/posts.js</code></p>
+  <div class="grid">
+    <section class="card">
+      <label for="title">Titel *</label><input id="title" placeholder="z.B. Was wir diese Woche gebaut haben">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div><label for="date">Datum *</label><input id="date" type="date"></div>
+        <div><label for="tag">Kategorie</label><input id="tag" placeholder="z.B. Projekte"></div>
+      </div>
+      <label for="excerpt">Kurzbeschreibung (Startseite)</label><input id="excerpt" placeholder="Ein bis zwei Sätze">
+      <label for="body">Text *</label>
+      <textarea id="body" placeholder="## Überschrift&#10;&#10;Ihr Absatz hier.&#10;&#10;- Listenpunkt&#10;- **fett** und [Link](https://…)"></textarea>
+      <p class="muted">Hilfe: <code>## Überschrift</code>, <code>### Unterüberschrift</code>, <code>- Liste</code>, <code>**fett**</code>, <code>[Text](https://…)</code>. Leerzeile = neuer Absatz.</p>
+      <button id="bPrev" type="button">Vorschau</button>
+      <button id="bGen" type="button">Eintrag erzeugen</button>
+    </section>
+    <section class="card">
+      <h3 style="margin-top:0">Vorschau</h3>
+      <div class="prose prev" id="prev"><span class="muted">Noch keine Vorschau.</span></div>
+      <h3>Code für blog/posts.js</h3>
+      <pre id="out">Noch kein Eintrag erzeugt.</pre>
+      <button class="g" id="bCopy" type="button">Code kopieren</button>
+      <div class="msg" id="msg" role="status"></div>
+    </section>
+  </div>
+  <p class="muted" style="margin-top:18px">Wichtig: Diese Datei gehört nicht auf die öffentliche Webseite. Nach der Veröffentlichung verschieben oder löschen.</p>
+</div>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+  function inl(v){var h=esc(v);h=h.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');h=h.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" rel="noopener">$1</a>');return h}
+  function md(text){var o=[],l=false;String(text||'').split(/\n/).forEach(function(raw){var x=raw.trim();if(!x){if(l){o.push('</ul>');l=false}return}
+    if(x.indexOf('- ')===0){if(!l){o.push('<ul>');l=true}o.push('<li>'+inl(x.slice(2))+'</li>');return}
+    if(l){o.push('</ul>');l=false}
+    if(x.indexOf('### ')===0)o.push('<h3>'+inl(x.slice(4))+'</h3>');else if(x.indexOf('## ')===0)o.push('<h2>'+inl(x.slice(3))+'</h2>');else o.push('<p>'+inl(x)+'</p>')});
+    if(l)o.push('</ul>');return o.join('')}
+  function slugify(s){return String(s).toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80)}
+  function val(){return {title:$('title').value.trim(),date:$('date').value,tag:$('tag').value.trim()||'Blog',excerpt:$('excerpt').value.trim(),body:$('body').value.replace(/\r/g,'')}}
+  $('bPrev').addEventListener('click',function(){var v=val();$('prev').innerHTML='<h1 style="font-size:26px">'+esc(v.title||'(ohne Titel)')+'</h1>'+md(v.body)});
+  $('bGen').addEventListener('click',function(){
+    var v=val(), m=$('msg');
+    if(!v.title||!v.date||!v.body){m.style.color='#ffd28a';m.textContent='Bitte Titel, Datum und Text ausfüllen.';return}
+    var slug=slugify(v.title)+'-'+v.date;
+    var code='  {\n    slug: '+JSON.stringify(slug)+',\n    title: '+JSON.stringify(v.title)+',\n    date: '+JSON.stringify(v.date)+',\n    tag: '+JSON.stringify(v.tag)+',\n    excerpt: '+JSON.stringify(v.excerpt||v.body.slice(0,140))+',\n    body: '+JSON.stringify(v.body)+'\n  },';
+    $('out').textContent=code; m.style.color='#8ff0b5'; m.textContent='Eintrag erzeugt. Oben in window.BLOG_POSTS = [ … ] einfügen.';
+  });
+  $('bCopy').addEventListener('click',function(){var t=$('out').textContent;if(navigator.clipboard){navigator.clipboard.writeText(t).then(function(){$('msg').style.color='#8ff0b5';$('msg').textContent='Kopiert.'})}});
+  $('date').value=new Date().toISOString().slice(0,10);
+})();
+</script>
+</body>
+</html>
